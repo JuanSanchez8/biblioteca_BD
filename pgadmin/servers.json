@@ -1,0 +1,13 @@
+{
+  "Servers": {
+    "1": {
+      "Name": "PostgreSQL - Biblioteca",
+      "Group": "Servers",
+      "Host": "postgres",
+      "Port": 5432,
+      "MaintenanceDB": "curso",
+      "Username": "curso",
+      "SSLMode": "prefer"
+    }
+  }
+}

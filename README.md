@@ -9,6 +9,8 @@ el entorno Docker, el esquema en PostgreSQL, la carga masiva desde CSV, las cons
 
 ```
 docker-compose.yml                 Entorno: PostgreSQL 16 + pgAdmin + Node.js + MongoDB
+├── pgadmin/
+│   └── servers.json                       Conexión PostgreSQL precargada en pgAdmin
 ├── postgres/
 │   ├── init/                               Se ejecuta solo, una vez, cuando la base se crea vacía
 │   │   ├── 01_esquema.sql                  Esquema de negocio "biblioteca"
@@ -68,7 +70,8 @@ docker compose up -d postgres pgadmin node
 ```
 
 El código está en `node/proyecto/`. El contenedor instala las dependencias desde
-`package-lock.json`; luego se puede ejecutar un programa, por ejemplo:
+`package-lock.json` mediante `node/docker-entrypoint.sh`; luego se puede ejecutar
+un programa, por ejemplo:
 
 ```
 docker compose exec postgres psql -U curso -d curso -f /scripts/S24-biblioteca-segura.sql
@@ -83,8 +86,21 @@ La primera vez que se levanta el proyecto, si el volumen de PostgreSQL está vac
 
 Si el proyecto ya se había iniciado antes y el volumen conserva la base de datos, PostgreSQL no vuelve a ejecutar esos scripts. En su lugar, aparecerá el mensaje "Skipping initialization".
 
-- **pgAdmin:** http://localhost:5050 (usuario `admin@curso.com`, contraseña `curso`). Registrar el servidor con host `postgres`, puerto `5432`, base `curso`, usuario y contraseña `curso`.
+- **pgAdmin:** http://localhost:5050 (usuario `admin@curso.com`, contraseña `curso`). La conexión `PostgreSQL - Biblioteca` se precarga en una configuración nueva. Si no aparece, registrarla con host `postgres`, puerto `5432`, base `curso` y usuario `curso`; al conectarse, usa la contraseña `curso`.
 - **Desde fuera de Docker** (VS Code, DBeaver), PostgreSQL queda en `localhost:5433`.
+
+Los datos de PostgreSQL siguen en el volumen nombrado `pg_curso_data`, así que
+actualizar el Compose no cambia ni reinicializa la base existente. Los puertos
+se pueden cambiar con `POSTGRES_PORT`, `PGADMIN_PORT` y `NODE_PORT` en un archivo
+`.env` junto al Compose; las credenciales se pueden ajustar con
+`POSTGRES_USER`, `POSTGRES_PASSWORD` y `POSTGRES_DB`. Si cambias estas últimas,
+recuerda que solo se aplican al inicializar un volumen de PostgreSQL vacío; no
+cambian las credenciales de una base ya creada. Actualiza también
+`pgadmin/servers.json` si cambias el usuario o la base.
+
+pgAdmin importa la conexión precargada al crear su configuración inicial. Si
+`pgadmin_data` ya existía, conserva su configuración guardada; no borres ese
+volumen para forzar la importación.
 
 **Si cambia algo en `postgres/init/`**
 
