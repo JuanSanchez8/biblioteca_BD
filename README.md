@@ -8,7 +8,7 @@ el entorno Docker, el esquema en PostgreSQL, la carga masiva desde CSV, las cons
 ## Estructura
 
 ```
-docker-compose.yml                 Entorno: PostgreSQL 16 + pgAdmin
+docker-compose.yml                 Entorno: PostgreSQL 16 + pgAdmin + Node.js + MongoDB
 ├── postgres/
 │   ├── init/                               Se ejecuta solo, una vez, cuando la base se crea vacía
 │   │   ├── 01_esquema.sql                  Esquema de negocio "biblioteca"
@@ -27,6 +27,8 @@ docker-compose.yml                 Entorno: PostgreSQL 16 + pgAdmin
 |       ├── programacion.sql
 |       ├── pruebas-programacion.sql
 │       └── datos/                          CSV semilla del curso y CSV propios
+├── node/
+│   └── proyecto/                           Programa Node.js de S24, montado en el contenedor
 ├── docs/
 │   └── mapeo-y-criterios.md                Mapeo CSV → esquema y criterios de error (S14)
 ├── entregas/
@@ -58,6 +60,24 @@ Desde la carpeta del proyecto, ejecuta:
 docker compose up -d postgres pgadmin
 docker compose logs postgres
 ```
+
+Para trabajar con el programa Node.js de S24, también inicia el servicio `node`:
+
+```
+docker compose up -d postgres pgadmin node
+```
+
+El código está en `node/proyecto/`. El contenedor instala las dependencias desde
+`package-lock.json`; luego se puede ejecutar un programa, por ejemplo:
+
+```
+docker compose exec postgres psql -U curso -d curso -f /scripts/S24-biblioteca-segura.sql
+docker compose exec postgres psql -U curso -d curso -f /scripts/S24-roles-biblioteca.sql
+docker compose exec node node buscar.js 9780000000007
+```
+
+`S24-biblioteca-segura.sql` recrea el esquema `segura`; no lo vuelvas a ejecutar
+si necesitas conservar los datos de esa práctica.
 
 La primera vez que se levanta el proyecto, si el volumen de PostgreSQL está vacío, PostgreSQL crea la base y ejecuta los scripts de postgres/init/. En los logs deben aparecer `01_esquema.sql`, `02_carga.sql` y `03_programacion.sql` sin errores.
 

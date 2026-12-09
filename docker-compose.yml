@@ -13,6 +13,11 @@ services:
       - pg_curso_data:/var/lib/postgresql/data
       - ./postgres/init:/docker-entrypoint-initdb.d
       - ./postgres/scripts:/scripts
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U curso -d curso"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   pgadmin:
     image: dpage/pgadmin4
@@ -23,6 +28,30 @@ services:
       - "5050:80"
     volumes:
       - pgadmin_data:/var/lib/pgadmin
+
+  node:
+    image: node:26-alpine
+    container_name: biblioteca_bd_node_curso
+    working_dir: /usr/src/app
+    environment:
+      PORT: 3000
+      PGHOST: postgres
+      PGPORT: 5432
+      PGUSER: curso
+      PGPASSWORD: curso
+      PGDATABASE: curso
+      DATABASE_URL: postgres://curso:curso@postgres:5432/curso
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./node/proyecto:/usr/src/app
+      - node_modules:/usr/src/app/node_modules
+    command: ["sh", "-c", "npm ci && tail -f /dev/null"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    tty: true
+    stdin_open: true
 
   mongo:
     image: mongo:7
@@ -39,3 +68,4 @@ volumes:
   pg_curso_data:
   pgadmin_data:
   mongo_data:
+  node_modules:

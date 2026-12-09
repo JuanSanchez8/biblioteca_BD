@@ -31,10 +31,10 @@ La segunda mitad de la sesión responde a la otra pregunta del proyecto: **cómo
 
 ### 2. El script de la sesión
 
-El script [`S24-biblioteca-segura.sql`](S24-biblioteca-segura.sql) crea el esquema `segura`: la biblioteca de S21 con sus reglas ya programadas y lo que falta para el login.
+El script [`S24-biblioteca-segura.sql`](../postgres/scripts/S24-biblioteca-segura.sql) crea el esquema `segura`: la biblioteca de S21 con sus reglas ya programadas y lo que falta para el login.
 
 ```bash
-# desde entorno-docker/, con el archivo copiado en postgres/scripts/
+# desde la raíz del proyecto; el script recrea el esquema segura
 docker compose exec postgres psql -U curso -d curso -f /scripts/S24-biblioteca-segura.sql
 docker compose exec postgres psql -U curso -d curso
 ```
@@ -53,9 +53,9 @@ vistas:          catalogo, top_libros, lectores_que_mas_leen, morosos, avisos_mo
 
 Los datos son los de S21: Juan David tiene 3 préstamos abiertos y Camila uno vencido. Lo nuevo es la tabla `cuenta`, con cinco cuentas de la aplicación: `valentina` y `camila` (lectoras), `marta` (bibliotecaria), `jorge` (administrador) y `lucia` (auditora). Todas tienen la contraseña de prueba `biblioteca2026`, guardada **con hash** (sección 4.1). Las vistas son los cuatro reportes del proyecto (sección 3.1 del documento) y el catálogo con disponibilidad.
 
-El script **no crea roles**: se construyen en la sección 3. El resultado completo está en [`S24-roles-biblioteca.sql`](S24-roles-biblioteca.sql), que es también la base de la API de ejemplo de S26. Para la sección 5 hay que haber corrido los dos scripts.
+El script **no crea roles**: se construyen en la sección 3. El resultado completo está en [`S24-roles-biblioteca.sql`](../postgres/scripts/S24-roles-biblioteca.sql), que es también la base de la API de ejemplo de S26. Para la sección 5 hay que haber corrido los dos scripts.
 
-La carpeta [`S24-primer-programa/`](S24-primer-programa/) tiene los programas en Node.js de la sección 5.
+Los programas Node.js de esta sección están en [`node/proyecto/`](../node/proyecto/), que el Compose del proyecto monta automáticamente en el contenedor `node`.
 
 ### 3. Usuarios, roles y permisos
 
@@ -299,12 +299,10 @@ Hasta ahora toda consulta se ha escrito a mano en `psql` o en pgAdmin. Una aplic
 
 #### 5.1 Preparar y correr el programa
 
-Los programas están en [`S24-primer-programa/`](S24-primer-programa/). Desde `entorno-docker/`, con la base de la sección 2 cargada (los dos scripts):
+Los programas están en [`node/proyecto/`](../node/proyecto/). Desde la raíz de este proyecto, con la base de la sección 2 cargada (los dos scripts):
 
 ```bash
-# copiar el CONTENIDO de S24-primer-programa/ en node/proyecto/
-docker compose up -d node
-docker compose restart node                  # hace npm install (pg y express)
+docker compose up -d postgres node
 docker compose exec node node buscar-inseguro.js 9780000000007
 ```
 
