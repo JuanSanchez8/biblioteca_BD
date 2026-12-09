@@ -15,12 +15,17 @@ docker-compose.yml                 Entorno: PostgreSQL 16 + pgAdmin + Node.js + 
 │   ├── init/                               Se ejecuta solo, una vez, cuando la base se crea vacía
 │   │   ├── 01_esquema.sql                  Esquema de negocio "biblioteca"
 │   │   ├── 02_carga.sql                    Esquema "carga" con las tablas de paso (stg_*)
-│   │   └── 03_programacion.sql
+│   │   ├── 03_programacion.sql
+│   │   ├── 04_vistas_reportes.sql
+│   │   └── 05_roles.sql
 │   └── scripts/                            Dentro del contenedor: /scripts
 │       ├── S14-carga-libros-biblioteca.sql
 │       ├── S14-carga-lectores-biblioteca.sql
 │       ├── datos-prueba.sql                Préstamos de prueba para los reportes (S16)
 │       ├── reportes.sql                    Los 4 reportes del proyecto (S16)
+│       ├── vistas-reportes.sql             Vistas de reportes de solo lectura
+│       ├── roles.sql                       Roles y privilegios mínimos (S25)
+│       ├── pruebas-permisos.sql             Pruebas de roles (S25)
 │       ├── S16-tienda.sql                  Esquema de práctica de la parte A de S16
 |       ├── S19-esquemas.sql
 |       ├── S20-rendimiento.sql
@@ -30,9 +35,10 @@ docker-compose.yml                 Entorno: PostgreSQL 16 + pgAdmin + Node.js + 
 |       ├── pruebas-programacion.sql
 │       └── datos/                          CSV semilla del curso y CSV propios
 ├── node/
-│   └── proyecto/                           Programa Node.js de S24, montado en el contenedor
+│   └── proyecto/                           Programas Node.js de S24 y S25, montados en el contenedor
 ├── docs/
-│   └── mapeo-y-criterios.md                Mapeo CSV → esquema y criterios de error (S14)
+│   ├── mapeo-y-criterios.md                Mapeo CSV → esquema y criterios de error (S14)
+│   └── matriz-permisos.md                  Matriz de roles y permisos (S25)
 ├── entregas/
 │   ├── S16/parte-a.sql                     Las 11 consultas de la parte A de S16
 │   ├── S19/
@@ -79,10 +85,17 @@ docker compose exec postgres psql -U curso -d curso -f /scripts/S24-roles-biblio
 docker compose exec node node buscar.js 9780000000007
 ```
 
+Para ejecutar la prueba de roles de S25, primero carga `S25-salas.sql` y
+`S25-permisos.sql` como indica el laboratorio, y luego ejecuta:
+
+```
+docker compose exec node node probar-roles.js
+```
+
 `S24-biblioteca-segura.sql` recrea el esquema `segura`; no lo vuelvas a ejecutar
 si necesitas conservar los datos de esa práctica.
 
-La primera vez que se levanta el proyecto, si el volumen de PostgreSQL está vacío, PostgreSQL crea la base y ejecuta los scripts de postgres/init/. En los logs deben aparecer `01_esquema.sql`, `02_carga.sql` y `03_programacion.sql` sin errores.
+La primera vez que se levanta el proyecto, si el volumen de PostgreSQL está vacío, PostgreSQL crea la base y ejecuta los scripts de postgres/init/. En los logs deben aparecer `01_esquema.sql` a `05_roles.sql` sin errores.
 
 Si el proyecto ya se había iniciado antes y el volumen conserva la base de datos, PostgreSQL no vuelve a ejecutar esos scripts. En su lugar, aparecerá el mensaje "Skipping initialization".
 
@@ -110,20 +123,25 @@ PostgreSQL inicializa un volumen de datos vacío, en el siguiente orden:
 1. `01_esquema.sql`: creación del esquema de negocio.
 2. `02_carga.sql`: creación de las tablas de paso.
 3. `03_programacion.sql`: creación de funciones, procedimientos y triggers.
+4. `04_vistas_reportes.sql`: creación de las cuatro vistas para auditoría.
+5. `05_roles.sql`: creación de roles, rutinas de acceso y privilegios mínimos.
 
-Si la base de datos ya existe, la lógica del Hito 4 se puede instalar
-o actualizar sin eliminar los datos:
+Si la base de datos ya existe, los objetos de programación y los permisos
+se pueden instalar o actualizar sin eliminar los datos:
 
 ```powershell
 docker compose exec -T postgres psql -U curso -d curso -v ON_ERROR_STOP=1 -f /scripts/programacion.sql
+docker compose exec -T postgres psql -U curso -d curso -v ON_ERROR_STOP=1 -f /scripts/vistas-reportes.sql
+docker compose exec -T postgres psql -U curso -d curso -v ON_ERROR_STOP=1 -f /scripts/roles.sql
 ```
 
 El archivo `programacion.sql` es repetible y permite actualizar
 los objetos de programación sin borrar las tablas de negocio.
 
-No es necesario eliminar el volumen de PostgreSQL para instalar
-la programación del Hito 4.
-```
+`roles.sql` crea `biblioteca.cuenta` si aún no existe y configura los roles y
+permisos. No ejecutes `01_esquema.sql` sobre una base existente: ese archivo
+recrea el esquema y elimina sus datos. No es necesario eliminar el volumen de
+PostgreSQL para instalar la programación del Hito 4 ni los roles de S25.
 
 ***
 
@@ -404,3 +422,82 @@ La desactivación temporal del trigger de validación se utiliza únicamente par
 La implementación del Hito 4 permite trasladar operaciones y validaciones importantes del sistema Biblioteca a la base de datos. Los procedimientos almacenados centralizan el registro de préstamos y devoluciones, mientras que los triggers mantienen la integridad y la consistencia de los ejemplares.
 
 Las doce pruebas automatizadas superadas en dos bases de datos independientes demuestran el funcionamiento de los casos evaluados y la posibilidad de reproducir la instalación sin afectar los datos originales.
+
+## 8. S25 — roles, permisos y respaldo
+
+La [matriz de permisos](docs/matriz-permisos.md) documenta los cinco roles,
+las decisiones de acceso y la limitación de identidad individual de lectores
+cuando todos usan el mismo rol PostgreSQL.
+
+### 8.1. Instalar o actualizar en una base existente
+
+`postgres/init/` se ejecuta automáticamente solo con un volumen vacío. Para
+actualizar la base actual sin borrarla, ejecutar desde PowerShell, en la raíz
+del proyecto y en este orden:
+
+```powershell
+docker compose exec -T postgres psql -U curso -d curso -v ON_ERROR_STOP=1 -f /scripts/programacion.sql
+docker compose exec -T postgres psql -U curso -d curso -v ON_ERROR_STOP=1 -f /scripts/vistas-reportes.sql
+docker compose exec -T postgres psql -U curso -d curso -v ON_ERROR_STOP=1 -f /scripts/roles.sql
+docker compose exec -T postgres psql -U curso -d curso -v ON_ERROR_STOP=1 -f /scripts/pruebas-permisos.sql
+```
+
+La batería crea datos temporales dentro de una transacción, cambia de sesión a
+cada rol y termina con `ROLLBACK`. Debe ejecutarse como `curso` (superusuario
+del entorno) para poder usar `SET SESSION AUTHORIZATION`; no requiere haber
+cargado libros, lectores ni préstamos de prueba.
+
+`roles.sql` se puede ejecutar varias veces. Recrea solo los roles `bib_*` y
+sus privilegios; no elimina datos del esquema. La ejecución de `programacion.sql`
+debe ir antes de `roles.sql`, porque este último convierte los procedimientos
+del Hito 4 y los triggers necesarios a `SECURITY DEFINER`.
+
+### 8.2. Contraseñas de desarrollo
+
+Estas contraseñas solo sirven para el entorno local y no se deben reutilizar en
+producción:
+
+| Rol PostgreSQL | Contraseña local |
+|---|---|
+| `bib_lector` | `lector2026` |
+| `bib_bibliotecario` | `bibliotecario2026` |
+| `bib_administrador` | `admin2026` |
+| `bib_auditor` | `auditor2026` |
+| `bib_login` | `login2026` |
+
+La API debe conectarse con el rol del perfil correspondiente, nunca como
+`curso`. El rol `bib_login` solo ejecuta `biblioteca.cuenta_para_login`; ningún
+rol de la aplicación puede consultar directamente la columna `cuenta.hash`.
+
+### 8.3. Respaldo y restauración del esquema
+
+Desde PowerShell, en la raíz del proyecto, el formato propio conserva objetos,
+datos y ACL. La redirección se ejecuta mediante `cmd.exe` para evitar que
+PowerShell altere el flujo binario:
+
+```powershell
+& $env:ComSpec /c 'docker compose exec -T postgres pg_dump -U curso -d curso -n biblioteca -Fc > biblioteca.dump'
+& $env:ComSpec /c 'docker compose exec -T postgres pg_restore -l < biblioteca.dump'
+```
+
+Para comprobarlo sin tocar `curso`, restaurar en una base temporal:
+
+```powershell
+docker compose exec postgres psql -U curso -d curso -c "CREATE DATABASE copia;"
+& $env:ComSpec /c 'docker compose exec -T postgres pg_restore --exit-on-error -U curso -d copia < biblioteca.dump'
+docker compose exec postgres psql -U curso -d copia -c "SELECT count(*) FROM biblioteca.usuarios;"
+docker compose exec postgres psql -U curso -d curso -c "DROP DATABASE copia;"
+```
+
+El respaldo del esquema no incluye los roles globales de PostgreSQL; estos se
+recrean con `roles.sql`. `biblioteca.dump` contiene datos y hashes de cuentas,
+por lo que está excluido de Git y debe mantenerse local.
+
+### 8.4. Decisión de cuentas para S25
+
+Para la Parte B de S25 se decidió crear la tabla separada
+`biblioteca.cuenta`, enlazada con `biblioteca.usuarios` mediante el ID y el
+perfil. Los hashes bcrypt no se leen directamente: solo `bib_login` puede
+obtenerlos mediante una función `SECURITY DEFINER`. El administrador únicamente
+puede crear, activar o desactivar cuentas de bibliotecarios mediante rutinas
+específicas; no puede crear cuentas de otros perfiles ni leer hashes.
