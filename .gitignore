@@ -3,3 +3,8 @@
 
 # Keep this personal draft local.
 /Dependencias-S19/
+
+# S25 local backup artifacts; do not commit them.
+/salas.dump
+/salas.sql
+/biblioteca.dump
