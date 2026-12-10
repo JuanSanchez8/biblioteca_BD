@@ -1,4 +1,4 @@
-# Talleres is shared in the repository; do not ignore it.
+﻿# Talleres is shared in the repository; do not ignore it.
 # /Talleres/
 
 # Keep this personal draft local.
@@ -8,3 +8,4 @@
 /salas.dump
 /salas.sql
 /biblioteca.dump
+/node/proyecto/.env
