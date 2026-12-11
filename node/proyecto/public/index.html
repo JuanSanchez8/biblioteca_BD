@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Biblioteca</title>
+  <link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+  <header>
+    <h1>📚 Biblioteca</h1>
+    <div id="usuario-actual" hidden>
+      <span id="quien"></span>
+      <button id="salir" class="secundario">Cerrar sesión</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Login -->
+    <section id="vista-login" class="tarjeta login">
+      <h2>Iniciar sesión</h2>
+      <form id="form-login">
+        <label>Usuario <input name="usuario" autocomplete="username" required></label>
+        <label>Contraseña <input name="contrasena" type="password" autocomplete="current-password" required></label>
+        <button type="submit">Entrar</button>
+      </form>
+      <p class="ayuda">Cuentas de prueba: lector, lector2, bibliotecario, admin, auditor · contraseña biblioteca2026</p>
+    </section>
+
+    <!-- Aplicación -->
+    <section id="vista-app" hidden>
+      <nav id="pestanas"></nav>
+      <div id="mensaje" hidden></div>
+      <div id="contenido"></div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

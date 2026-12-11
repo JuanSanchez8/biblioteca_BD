@@ -8,3 +8,5 @@
 /salas.dump
 /salas.sql
 /biblioteca.dump
+# Dependencias de Node (las instala el contenedor con npm ci)
+node_modules/
