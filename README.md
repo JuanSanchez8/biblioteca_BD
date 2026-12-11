@@ -17,7 +17,8 @@ docker-compose.yml                 Entorno: PostgreSQL 16 + pgAdmin + Node.js + 
 │   │   ├── 02_carga.sql                    Esquema "carga" con las tablas de paso (stg_*)
 │   │   ├── 03_programacion.sql
 │   │   ├── 04_vistas_reportes.sql
-│   │   └── 05_roles.sql
+│   │   ├── 05_roles.sql
+│   │   └── 06_cuentas_prueba.sql           Cuentas de prueba de la app (Hito 5)
 │   └── scripts/                            Dentro del contenedor: /scripts
 │       ├── S14-carga-libros-biblioteca.sql
 │       ├── S14-carga-lectores-biblioteca.sql
@@ -26,6 +27,7 @@ docker-compose.yml                 Entorno: PostgreSQL 16 + pgAdmin + Node.js + 
 │       ├── vistas-reportes.sql             Vistas de reportes de solo lectura
 │       ├── roles.sql                       Roles y privilegios mínimos (S25)
 │       ├── pruebas-permisos.sql             Pruebas de roles (S25)
+│       ├── cuentas-prueba.sql              Una cuenta por perfil, con hash bcrypt (Hito 5)
 │       ├── S16-tienda.sql                  Esquema de práctica de la parte A de S16
 |       ├── S19-esquemas.sql
 |       ├── S20-rendimiento.sql
@@ -35,7 +37,12 @@ docker-compose.yml                 Entorno: PostgreSQL 16 + pgAdmin + Node.js + 
 |       ├── pruebas-programacion.sql
 │       └── datos/                          CSV semilla del curso y CSV propios
 ├── node/
-│   └── proyecto/                           Programas Node.js de S24 y S25, montados en el contenedor
+│   └── proyecto/                           Montado en el contenedor node (/usr/src/app)
+│       ├── src/                            API REST (Hito 5): app, pools por rol, login, errores, OpenAPI
+│       │   └── rutas/                      sesion, libros, lectores, prestamos, reportes, cuentas
+│       ├── public/                         GUI web (Hito 6), servida por la misma API
+│       ├── pruebas/                        pruebas.http (colección de pruebas del Hito 5)
+│       └── s24/                            Programas de práctica de S24 y S25
 ├── docs/
 │   ├── mapeo-y-criterios.md                Mapeo CSV → esquema y criterios de error (S14)
 │   └── matriz-permisos.md                  Matriz de roles y permisos (S25)
@@ -501,3 +508,158 @@ perfil. Los hashes bcrypt no se leen directamente: solo `bib_login` puede
 obtenerlos mediante una función `SECURITY DEFINER`. El administrador únicamente
 puede crear, activar o desactivar cuentas de bibliotecarios mediante rutinas
 específicas; no puede crear cuentas de otros perfiles ni leer hashes.
+
+---
+
+## 9. API REST — Hito 5
+
+API en Node.js (Express 5) dentro del servicio `node` del entorno Docker. Toda
+la comunicación entre la GUI y PostgreSQL pasa por aquí: la GUI no tiene
+credenciales de la base.
+
+### 9.1. Cómo levantarla
+
+Con una base **nueva** (volumen vacío), `postgres/init/` crea todo solo,
+incluidas las cuentas de prueba (`06_cuentas_prueba.sql`). Con una base que
+**ya existía**, ejecutar una vez, en este orden:
+
+```powershell
+docker compose exec -T postgres psql -U curso -d curso -v ON_ERROR_STOP=1 -f /scripts/roles.sql
+docker compose exec -T postgres psql -U curso -d curso -v ON_ERROR_STOP=1 -f /scripts/cuentas-prueba.sql
+```
+
+Luego, arrancar la API (el contenedor hace `npm ci` al reiniciarse e instala
+`bcryptjs`, `swagger-jsdoc` y Scalar):
+
+```powershell
+docker compose up -d
+docker compose restart node
+docker compose exec node node src/servidor.js      # Ctrl+C para detenerla
+```
+
+Al arrancar, la API verifica que **ninguno** de sus cinco pools se conecte
+como superusuario y lo muestra en consola:
+
+```
+  pool autenticador  → rol bib_login (superusuario: no)
+  pool lector        → rol bib_lector (superusuario: no)
+  pool bibliotecario → rol bib_bibliotecario (superusuario: no)
+  pool administrador → rol bib_administrador (superusuario: no)
+  pool auditor       → rol bib_auditor (superusuario: no)
+```
+
+| Qué | Dónde |
+|---|---|
+| GUI | http://localhost:3000/ |
+| Documentación interactiva (Scalar) | http://localhost:3000/docs |
+| Documento OpenAPI | http://localhost:3000/openapi.json |
+
+### 9.2. Cuentas de prueba
+
+Contraseña de todas: `biblioteca2026` (hash bcrypt con salt propio por cuenta,
+en `postgres/scripts/cuentas-prueba.sql`).
+
+| Usuario | Perfil | Notas |
+|---|---|---|
+| `lector` | lector | Lectora de pruebas, sin préstamos |
+| `lector2` | lector | Lector semilla 1000000004, con préstamos en mora (solo si se cargó `lectores_semilla.csv` antes de `cuentas-prueba.sql`) |
+| `bibliotecario` | bibliotecario | Bibliotecario de `datos-prueba.sql` (documento 9000000001) |
+| `admin` | administrador | Crea y desactiva cuentas de bibliotecario |
+| `auditor` | auditor | Solo lectura de reportes |
+
+### 9.3. Endpoints
+
+| Método | Ruta | Perfil | Qué hace en la base | Respuestas |
+|---|---|---|---|---|
+| POST | `/login` | cualquiera | `cuenta_para_login` (rol `bib_login`) + `bcrypt.compare` | 200, 400, 401 |
+| GET | `/sesion` | todos | — (datos de la sesión en memoria) | 200, 401 |
+| POST | `/logout` | todos | — (borra el token) | 204, 401 |
+| GET | `/libros?q=` | lector, bibliotecario | `SELECT` en `libros`, `autor`, `categorias`, `ejemplares` | 200 |
+| GET | `/libros/{isbn}` | lector, bibliotecario | ídem + lista de ejemplares | 200, 404 |
+| POST | `/libros` | bibliotecario | `INSERT` en `autor`/`categorias` (si no existen), `libros` y `ejemplares`, en una transacción | 201, 400, 409 |
+| PUT | `/libros/{isbn}` | bibliotecario | `UPDATE libros` | 200, 400, 404 |
+| DELETE | `/libros/{isbn}` | bibliotecario | `UPDATE libros SET libro_activo = false` (baja, no borrado) | 204, 404, 422 |
+| POST | `/libros/{isbn}/ejemplares` | bibliotecario | `INSERT INTO ejemplares` | 201, 400, 404 |
+| GET | `/lectores?q=` | bibliotecario | `SELECT` en `usuarios` (RLS: solo lectores) | 200 |
+| GET | `/lectores/{id}` | bibliotecario | ídem | 200, 404 |
+| GET | `/lectores/{id}/prestamos` | bibliotecario | `prestamos_de(id)` | 200, 404 |
+| POST | `/lectores` | bibliotecario | `INSERT INTO usuarios (…, rol = 'lector')` | 201, 400, 409 |
+| PUT | `/lectores/{id}` | bibliotecario | `UPDATE usuarios` (columnas permitidas) | 200, 400, 404, 409 |
+| DELETE | `/lectores/{id}` | bibliotecario | `UPDATE usuarios SET usuario_activo = false` | 204, 404, 422 |
+| GET | `/prestamos?abiertos=&en_mora=&id_lector=` | bibliotecario | `SELECT` en `prestamos` | 200 |
+| POST | `/prestamos` | bibliotecario | `CALL registrar_prestamo(…)` con el bibliotecario de la sesión | 201, 400, 404, 422 |
+| POST | `/prestamos/{isbn}/{id_ejemplar}/devolucion` | bibliotecario | `CALL registrar_devolucion(…)` del préstamo abierto de ese ejemplar | 200, 400, 404, 422 |
+| GET | `/mis-prestamos` | lector | `prestamos_de(id de la sesión)` | 200 |
+| GET | `/reportes` | auditor | — (lista de reportes) | 200 |
+| GET | `/reportes/{nombre}` | auditor | `SELECT` en la vista `top_libros`, `lectores_que_mas_leen`, `morosos` o `avisos_mora` | 200, 404 |
+| GET | `/cuentas` | administrador | `SELECT` en `cuenta` sin la columna `hash` | 200 |
+| POST | `/cuentas` | administrador | `bcrypt.hash` + `crear_cuenta_bibliotecario(…)` | 201, 400, 409 |
+| PATCH | `/cuentas/{id}` | administrador | `cambiar_estado_cuenta_bibliotecario(id, activa)` | 200, 400, 404 |
+
+Toda ruta protegida responde **401** sin token válido y **403** si el perfil
+no corresponde.
+
+### 9.4. Decisiones de diseño
+
+- **Un pool por perfil** (`src/db.js`): cada perfil consulta con su rol de
+  `roles.sql`. Hay dos capas de control: la API decide qué perfil usa cada ruta
+  (`requiere(...)` en `src/auth.js`) y la base decide qué puede hacer cada rol.
+  Si una ruta se programara mal, la base respondería `permission denied` (403).
+- **Login**: el rol `bib_login` solo puede ejecutar `cuenta_para_login`
+  (SECURITY DEFINER); ningún perfil lee la columna `hash`. Usuario inexistente,
+  contraseña incorrecta y cuenta inactiva responden el **mismo** 401, para no
+  revelar qué usuarios existen. El token es un `randomUUID()` guardado en memoria.
+- **Datos de la sesión, no del cliente**: el bibliotecario que registra un
+  préstamo, el administrador que crea una cuenta y el lector de
+  `/mis-prestamos` salen de la sesión, nunca de la URL ni del cuerpo.
+- **Consultas parametrizadas** (`$1`, `$2`…) en todas las rutas. El único
+  nombre que no se puede parametrizar (la vista de un reporte) se elige de una
+  lista blanca.
+- **Reglas de negocio en la base**: la API no repite las reglas del Hito 4;
+  llama a `registrar_prestamo` / `registrar_devolucion` y traduce sus errores.
+- **Bajas**: `DELETE` de libros y lectores inactiva (no borra) para conservar
+  el historial, y no se permite con préstamos abiertos (422).
+- **Errores** (`src/errores.js`): los SQLSTATE se traducen a HTTP sin mostrar el
+  error interno de la base:
+
+| SQLSTATE | Significado | HTTP |
+|---|---|---|
+| `23505` | clave repetida | 409 |
+| `23503` | clave foránea | 409 |
+| `23514`, `23502`, `22P02`, `22001`… | `CHECK`, `NOT NULL`, formato | 400 |
+| `22023` | parámetro inválido (funciones de cuentas) | 400 |
+| `P0001` | `RAISE EXCEPTION` de un procedimiento o trigger | 422 |
+| `42501` | permiso denegado | 403 |
+| otro | — | 500 (detalle solo en la consola del servidor) |
+
+### 9.5. Pruebas
+
+Colección en `node/proyecto/pruebas/pruebas.http` (extensión **REST Client**
+de VS Code, como en S26). Para cada perfil tiene peticiones que deben pasar y
+peticiones que deben fallar con 400, 401, 403, 404, 409 o 422. Primero se
+ejecutan los cuatro `POST /login` y se copia cada token en las variables del
+inicio del archivo.
+
+También se puede probar todo desde `/docs`: hacer `POST /login`, copiar el
+`token` y pegarlo en *Authentication → Bearer*.
+
+---
+
+## 10. GUI — Hito 6
+
+Interfaz web en `node/proyecto/public/` (HTML, CSS y JavaScript sin
+frameworks), servida por la misma API en http://localhost:3000/. Solo usa
+`fetch` hacia la API con `Authorization: Bearer <token>`; no tiene
+credenciales de la base. Al iniciar sesión guarda el token y el perfil en
+`sessionStorage` y muestra solo las pestañas del perfil (comodidad, no
+seguridad: la seguridad está en la API y en los roles de PostgreSQL).
+
+| Perfil | Pestañas |
+|---|---|
+| lector | Catálogo (búsqueda y disponibilidad) · Mis préstamos (con aviso de mora) |
+| bibliotecario | Préstamos (registrar, devolver, listar abiertos/en mora/devueltos) · Libros (registrar, editar, dar de baja, reactivar, agregar ejemplares) · Lectores (registrar, editar, dar de baja, historial) |
+| administrador | Cuentas (crear bibliotecario, activar/desactivar) |
+| auditor | Reportes (los cuatro; el de mora tiene el botón "Enviar notificación", que no envía nada, como pide el documento del proyecto) |
+
+Los errores de la API (por ejemplo el 422 "El lector … tiene prestamos en
+mora") se muestran tal cual en un aviso rojo.
