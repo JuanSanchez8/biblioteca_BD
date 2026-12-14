@@ -3,6 +3,7 @@
 import { Router } from 'express';
 import { requiere } from '../auth.js';
 import { ErrorApi, texto, entero, booleano } from '../errores.js';
+import { objetosCsv } from '../carga-csv.js';
 
 export const rutasLectores = Router();
 
@@ -137,6 +138,39 @@ rutasLectores.post('/lectores', requiere('bibliotecario'), async (req, res) => {
   const id = rows[0].id_usuario;
   const lector = await req.db.query(`${SELECT_LECTOR} WHERE u.id_usuario = $1`, [id]);
   res.status(201).location(`/lectores/${id}`).json(lector.rows[0]);
+});
+
+rutasLectores.post('/lectores/carga-csv', requiere('bibliotecario'), async (req, res) => {
+  const contenido = texto(req.body?.csv, 'csv', { max: 3_000_000 });
+  const filas = objetosCsv(contenido);
+  if (filas.length === 0) throw new ErrorApi(400, 'El archivo CSV no contiene filas de datos');
+
+  let cargados = 0;
+  const rechazados = [];
+  for (let i = 0; i < filas.length; i++) {
+    const fila = filas[i];
+    try {
+      await req.db.query(
+        `INSERT INTO usuarios (documento, nombres, apellidos, correo, telefono, rol)
+         VALUES ($1, $2, $3, $4, $5, 'lector')`,
+        [
+          texto(fila.documento, 'documento', { max: 20 }),
+          texto(fila.nombres, 'nombres', { max: 80 }),
+          texto(fila.apellidos, 'apellidos', { max: 80 }),
+          texto(fila.correo, 'correo', { max: 120 }),
+          fila.telefono ? texto(fila.telefono, 'telefono', { max: 20 }) : null,
+        ],
+      );
+      cargados++;
+    } catch (err) {
+      rechazados.push({
+        linea: i + 2,
+        documento: fila.documento || null,
+        motivo: err instanceof ErrorApi ? err.message : 'Documento o correo duplicado/formato inválido',
+      });
+    }
+  }
+  res.status(rechazados.length ? 207 : 201).json({ cargados, rechazados });
 });
 
 /**

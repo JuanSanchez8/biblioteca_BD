@@ -131,6 +131,13 @@ async function vistaCatalogo() {
   $('#contenido').innerHTML = `
     ${esBib ? `
     <div class="tarjeta">
+      <h3>Carga masiva de libros desde CSV</h3>
+      <form id="form-carga-libros">
+        <label>Archivo CSV <input name="archivo" type="file" accept=".csv,text/csv" required></label>
+        <button type="submit">Cargar CSV</button>
+      </form>
+    </div>
+    <div class="tarjeta">
       <h3 id="titulo-form-libro">Registrar libro</h3>
       <form id="form-libro">
         <label>ISBN <input name="isbn" required pattern="[0-9]{10}([0-9]{3})?" title="10 o 13 dígitos"></label>
@@ -215,6 +222,17 @@ async function vistaCatalogo() {
   }
 
   if (esBib) {
+    $('#form-carga-libros').onsubmit = (ev) => {
+      ev.preventDefault();
+      intentar(async () => {
+        const archivo = ev.target.archivo.files[0];
+        if (!archivo) throw new Error('Seleccione un archivo CSV');
+        const r = await api('POST', '/libros/carga-csv', { csv: await archivo.text() });
+        mostrar(`${r.cargados} libro(s) cargado(s); ${r.rechazados.length} rechazado(s)`);
+        ev.target.reset();
+        await cargar();
+      });
+    };
     $('#cancelar-libro').onclick = terminarEdicion;
     $('#form-libro').onsubmit = (ev) => {
       ev.preventDefault();
@@ -343,6 +361,13 @@ async function vistaPrestamos() {
 async function vistaLectores() {
   $('#contenido').innerHTML = `
     <div class="tarjeta">
+      <h3>Carga masiva de lectores desde CSV</h3>
+      <form id="form-carga-lectores">
+        <label>Archivo CSV <input name="archivo" type="file" accept=".csv,text/csv" required></label>
+        <button type="submit">Cargar CSV</button>
+      </form>
+    </div>
+    <div class="tarjeta">
       <h3 id="titulo-form-lector">Registrar lector</h3>
       <form id="form-lector">
         <label>Documento <input name="documento" required></label>
@@ -427,6 +452,17 @@ async function vistaLectores() {
     $('#titulo-form-lector').textContent = 'Registrar lector';
   }
   $('#cancelar-lector').onclick = terminarEdicion;
+  $('#form-carga-lectores').onsubmit = (ev) => {
+    ev.preventDefault();
+    intentar(async () => {
+      const archivo = ev.target.archivo.files[0];
+      if (!archivo) throw new Error('Seleccione un archivo CSV');
+      const r = await api('POST', '/lectores/carga-csv', { csv: await archivo.text() });
+      mostrar(`${r.cargados} lector(es) cargado(s); ${r.rechazados.length} rechazado(s)`);
+      ev.target.reset();
+      await cargar();
+    });
+  };
   $('#form-lector').onsubmit = (ev) => {
     ev.preventDefault();
     intentar(async () => {
@@ -450,44 +486,83 @@ async function vistaLectores() {
 async function vistaCuentas() {
   $('#contenido').innerHTML = `
     <div class="tarjeta">
-      <h3>Crear cuenta de bibliotecario</h3>
+      <h3 id="titulo-form-cuenta">Crear cuenta de bibliotecario</h3>
       <form id="form-cuenta">
         <label>Usuario <input name="usuario" required></label>
-        <label>Contraseña <input name="contrasena" type="password" minlength="8" required></label>
+        <label>Contraseña <input name="contrasena" type="password" minlength="8"></label>
         <label>Documento <input name="documento" required></label>
         <label>Nombres <input name="nombres" required></label>
         <label>Apellidos <input name="apellidos" required></label>
         <label>Correo <input name="correo" type="email" required></label>
         <label>Teléfono <input name="telefono"></label>
-        <button type="submit">Crear</button>
+        <button type="submit" id="guardar-cuenta">Crear</button>
+        <button type="button" class="secundario" id="cancelar-cuenta" hidden>Cancelar edición</button>
       </form>
     </div>
     <div class="tarjeta"><h3>Cuentas</h3><div id="lista-cuentas"></div></div>`;
+
+  let editando = null;
+  $('#form-cuenta').contrasena.required = true;
+  function terminarEdicion() {
+    editando = null;
+    const f = $('#form-cuenta');
+    f.reset();
+    f.contrasena.required = true;
+    f.contrasena.placeholder = '';
+    $('#titulo-form-cuenta').textContent = 'Crear cuenta de bibliotecario';
+    $('#guardar-cuenta').textContent = 'Crear';
+    $('#cancelar-cuenta').hidden = true;
+  }
 
   const cargar = async () => {
     const cuentas = await api('GET', '/cuentas');
     $('#lista-cuentas').innerHTML = tabla(cuentas, [
       ['usuario', 'Usuario'], ['perfil', 'Perfil'], ['id_usuario', 'Id usuario'],
       ['activa', 'Estado', (v) => (v ? 'Activa' : '<span class="etiqueta inactivo">Inactiva</span>')],
-    ], (c) => (c.perfil !== 'bibliotecario' ? '' : c.activa
-      ? '<button class="pequeno peligro" data-accion="estado">Desactivar</button>'
-      : '<button class="pequeno" data-accion="estado">Activar</button>'));
+    ], (c) => (c.perfil !== 'bibliotecario' ? '' : `
+      <button class="pequeno secundario" data-accion="editar">Editar</button>
+      ${c.activa
+        ? '<button class="pequeno peligro" data-accion="estado">Desactivar</button>'
+        : '<button class="pequeno" data-accion="estado">Activar</button>'}`));
     $('#lista-cuentas').onclick = (ev) => {
-      if (ev.target.dataset.accion !== 'estado') return;
+      const accion = ev.target.dataset.accion;
+      if (!accion) return;
       const c = cuentas[ev.target.closest('tr').dataset.i];
       intentar(async () => {
-        await api('PATCH', `/cuentas/${c.id_cuenta}`, { activa: !c.activa });
-        mostrar(`Cuenta ${c.usuario} ${c.activa ? 'desactivada' : 'activada'}`);
-        await cargar();
+        if (accion === 'editar') {
+          editando = c.id_cuenta;
+          const f = $('#form-cuenta');
+          for (const k of ['usuario', 'documento', 'nombres', 'apellidos', 'correo', 'telefono']) f[k].value = c[k] ?? '';
+          f.contrasena.required = false;
+          f.contrasena.placeholder = 'Dejar vacío para conservar';
+          $('#titulo-form-cuenta').textContent = `Editar cuenta ${c.usuario}`;
+          $('#guardar-cuenta').textContent = 'Guardar';
+          $('#cancelar-cuenta').hidden = false;
+          f.scrollIntoView({ behavior: 'smooth' });
+          return;
+        }
+        if (accion === 'estado') {
+          await api('PATCH', `/cuentas/${c.id_cuenta}`, { activa: !c.activa });
+          mostrar(`Cuenta ${c.usuario} ${c.activa ? 'desactivada' : 'activada'}`);
+          await cargar();
+        }
       });
     };
   };
+  $('#cancelar-cuenta').onclick = terminarEdicion;
   $('#form-cuenta').onsubmit = (ev) => {
     ev.preventDefault();
     intentar(async () => {
-      const c = await api('POST', '/cuentas', datosForm(ev.target));
-      mostrar(`Cuenta "${c.usuario}" creada`);
-      ev.target.reset();
+      const d = datosForm(ev.target);
+      if (editando) {
+        const c = await api('PUT', `/cuentas/${editando}`, d);
+        mostrar(`Cuenta "${c.usuario}" actualizada`);
+        terminarEdicion();
+      } else {
+        const c = await api('POST', '/cuentas', d);
+        mostrar(`Cuenta "${c.usuario}" creada`);
+        ev.target.reset();
+      }
       await cargar();
     });
   };

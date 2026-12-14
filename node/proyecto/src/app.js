@@ -15,7 +15,7 @@ import { rutasCuentas } from './rutas/cuentas.js';
 const aqui = path.dirname(fileURLToPath(import.meta.url));
 
 export const app = express();
-app.use(express.json());
+app.use(express.json({ limit: '3mb' }));
 
 // GUI (Hito 6): la sirve el mismo servidor en http://localhost:3000/ (sin CORS).
 app.use(express.static(path.join(aqui, '..', 'public')));

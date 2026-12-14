@@ -594,7 +594,10 @@ en `postgres/scripts/cuentas-prueba.sql`).
 | GET | `/reportes/{nombre}` | auditor | `SELECT` en la vista `top_libros`, `lectores_que_mas_leen`, `morosos` o `avisos_mora` | 200, 404 |
 | GET | `/cuentas` | administrador | `SELECT` en `cuenta` sin la columna `hash` | 200 |
 | POST | `/cuentas` | administrador | `bcrypt.hash` + `crear_cuenta_bibliotecario(…)` | 201, 400, 409 |
+| PUT | `/cuentas/{id}` | administrador | Edita los datos y, opcionalmente, la contraseña de un bibliotecario | 200, 400, 404, 409 |
 | PATCH | `/cuentas/{id}` | administrador | `cambiar_estado_cuenta_bibliotecario(id, activa)` | 200, 400, 404 |
+| POST | `/libros/carga-csv` | bibliotecario | Carga libros desde el texto CSV y reporta filas rechazadas | 201, 207, 400 |
+| POST | `/lectores/carga-csv` | bibliotecario | Carga lectores desde el texto CSV y reporta filas rechazadas | 201, 207, 400 |
 
 Toda ruta protegida responde **401** sin token válido y **403** si el perfil
 no corresponde.

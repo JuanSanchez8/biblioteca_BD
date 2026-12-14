@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { requiere } from '../auth.js';
 import { enTransaccion } from '../db.js';
 import { ErrorApi, texto, entero, booleano } from '../errores.js';
+import { objetosCsv } from '../carga-csv.js';
 
 export const rutasLibros = Router();
 
@@ -152,6 +153,57 @@ rutasLibros.post('/libros', requiere('bibliotecario'), async (req, res) => {
   });
 
   res.status(201).location(`/libros/${libro.isbn}`).json(libro);
+});
+
+rutasLibros.post('/libros/carga-csv', requiere('bibliotecario'), async (req, res) => {
+  const contenido = texto(req.body?.csv, 'csv', { max: 3_000_000 });
+  const filas = objetosCsv(contenido);
+  if (filas.length === 0) throw new ErrorApi(400, 'El archivo CSV no contiene filas de datos');
+
+  const resultado = await enTransaccion(req.db, async (cliente) => {
+    let cargados = 0;
+    const rechazados = [];
+
+    for (let i = 0; i < filas.length; i++) {
+      const fila = filas[i];
+      try {
+        const datos = {
+          isbn: isbn(fila.isbn),
+          titulo: texto(fila.titulo, 'titulo', { max: 200 }),
+          autor: texto(fila.autor, 'autor', { max: 120 }),
+          categoria: texto(fila.categoria, 'categoria', { max: 60 }),
+          editorial: fila.editorial ? texto(fila.editorial, 'editorial', { max: 100 }) : null,
+          anio: fila.anio_publicacion ? entero(fila.anio_publicacion, 'anio_publicacion', { min: 1000, max: 2100 }) : null,
+          ejemplares: fila.ejemplares_disponibles
+            ? entero(fila.ejemplares_disponibles, 'ejemplares_disponibles', { min: 1, max: 100 })
+            : 1,
+        };
+        const existente = await cliente.query('SELECT 1 FROM libros WHERE isbn = $1', [datos.isbn]);
+        if (existente.rowCount > 0) throw new ErrorApi(409, 'Ya existe un libro con ese ISBN');
+        const autor = await idAutor(cliente, datos.autor);
+        const categoria = await idCategoria(cliente, datos.categoria);
+        await cliente.query(
+          `INSERT INTO libros (isbn, id_categoria, id_autor, titulo, editorial, anio_publicacion)
+           VALUES ($1, $2, $3, $4, $5, $6)`,
+          [datos.isbn, categoria, autor, datos.titulo, datos.editorial, datos.anio],
+        );
+        await cliente.query(
+          'INSERT INTO ejemplares (isbn, id_ejemplar) SELECT $1, g FROM generate_series(1, $2::int) AS g',
+          [datos.isbn, datos.ejemplares],
+        );
+        cargados++;
+      } catch (err) {
+        rechazados.push({
+          linea: i + 2,
+          isbn: fila.isbn || null,
+          motivo: err instanceof ErrorApi ? err.message : (err.constraint ? 'Datos duplicados o formato inválido' : 'Fila inválida'),
+        });
+      }
+    }
+    return { cargados, rechazados };
+  });
+
+  res.status(resultado.rechazados.length ? 207 : 201).json(resultado);
 });
 
 /**
