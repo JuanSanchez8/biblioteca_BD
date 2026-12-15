@@ -5,6 +5,37 @@ el entorno Docker, el esquema en PostgreSQL, la carga masiva desde CSV, las cons
 
 ***
 
+## Inicio rápido (desde cero)
+
+Requisitos: Docker Desktop abierto. Desde la carpeta del repositorio:
+
+```powershell
+# 1. Levantar el entorno (con volumen vacío, postgres/init/ crea esquema, programación, vistas, roles y cuentas)
+docker compose up -d
+
+# 2. Importar los datos semilla (32 libros y 20 lectores) y los préstamos de prueba
+docker compose exec -T postgres psql -U curso -d curso -f /scripts/S14-carga-libros-biblioteca.sql
+docker compose exec -T postgres psql -U curso -d curso -f /scripts/S14-carga-lectores-biblioteca.sql
+docker compose exec -T postgres psql -U curso -d curso -f /scripts/datos-prueba.sql
+
+# 3. Cuentas de prueba (otra vez, para enlazar lector2 con el lector semilla)
+docker compose exec -T postgres psql -U curso -d curso -f /scripts/cuentas-prueba.sql
+
+# 4. Instalar dependencias y arrancar la API
+docker compose restart node
+docker compose exec node node src/servidor.js
+```
+
+Abrir http://localhost:3000/ (GUI) y http://localhost:3000/docs (documentación OpenAPI).
+Cuentas: `lector`, `lector2`, `bibliotecario`, `admin`, `auditor`, todas con la contraseña `biblioteca2026`.
+
+Si la base ya existía con un esquema anterior, recrearla corriendo en orden `01_esquema.sql` a `05_roles.sql`:
+`docker compose exec -T postgres psql -U curso -d curso -v ON_ERROR_STOP=1 -f /docker-entrypoint-initdb.d/01_esquema.sql` (y así con 02 a 05), y luego los pasos 2 y 3.
+
+En Windows, si el contenedor `node` se reinicia en bucle con `set: illegal option`, el archivo `node/docker-entrypoint.sh` quedó con saltos de línea CRLF: `.gitattributes` lo evita en clones nuevos.
+
+La presentación está en `presentacion_final.pdf`. Detalle de la API en la sección 9 y de la GUI en la sección 10.
+
 ## Estructura
 
 ```
