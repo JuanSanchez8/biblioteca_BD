@@ -1,0 +1,199 @@
+### Colección de pruebas manuales de la API (extensión "REST Client" de VS Code o similar).
+### Primero ejecutar los login y copiar cada token en las variables de abajo.
+
+@base = http://localhost:3000
+@tLector = pegar-token-del-lector
+@tBib = pegar-token-del-bibliotecario
+@tAdmin = pegar-token-del-administrador
+@tAud = pegar-token-del-auditor
+
+############ SESIÓN ############
+
+### Login lector (debe pasar: 200 con token)
+POST {{base}}/login
+Content-Type: application/json
+
+{ "usuario": "lector", "contrasena": "biblioteca2026" }
+
+### Login bibliotecario (200)
+POST {{base}}/login
+Content-Type: application/json
+
+{ "usuario": "bibliotecario", "contrasena": "biblioteca2026" }
+
+### Login administrador (200)
+POST {{base}}/login
+Content-Type: application/json
+
+{ "usuario": "admin", "contrasena": "biblioteca2026" }
+
+### Login auditor (200)
+POST {{base}}/login
+Content-Type: application/json
+
+{ "usuario": "auditor", "contrasena": "biblioteca2026" }
+
+### Contraseña incorrecta (debe fallar: 401)
+POST {{base}}/login
+Content-Type: application/json
+
+{ "usuario": "lector", "contrasena": "otra" }
+
+### Sin token (401)
+GET {{base}}/libros
+
+############ LECTOR ############
+
+### Catálogo (200)
+GET {{base}}/libros?q=garcia
+Authorization: Bearer {{tLector}}
+
+### Mis préstamos (200)
+GET {{base}}/mis-prestamos
+Authorization: Bearer {{tLector}}
+
+### Lector intenta crear un libro (403)
+POST {{base}}/libros
+Authorization: Bearer {{tLector}}
+Content-Type: application/json
+
+{ "isbn": "9789580000017", "titulo": "X", "autor": "Y", "categoria": "Z" }
+
+### Lector intenta ver un reporte (403)
+GET {{base}}/reportes/morosos
+Authorization: Bearer {{tLector}}
+
+############ BIBLIOTECARIO ############
+
+### Crear libro con 2 ejemplares (201)
+POST {{base}}/libros
+Authorization: Bearer {{tBib}}
+Content-Type: application/json
+
+{ "isbn": "9789580000017", "titulo": "La vorágine", "autor": "José Eustasio Rivera",
+  "categoria": "Novela", "editorial": "Panamericana", "anio_publicacion": 1924, "ejemplares": 2 }
+
+### Mismo ISBN otra vez (409)
+POST {{base}}/libros
+Authorization: Bearer {{tBib}}
+Content-Type: application/json
+
+{ "isbn": "9789580000017", "titulo": "La vorágine", "autor": "José Eustasio Rivera", "categoria": "Novela" }
+
+### ISBN inválido (400)
+POST {{base}}/libros
+Authorization: Bearer {{tBib}}
+Content-Type: application/json
+
+{ "isbn": "123", "titulo": "X", "autor": "Y", "categoria": "Z" }
+
+### Editar libro (200)
+PUT {{base}}/libros/9789580000017
+Authorization: Bearer {{tBib}}
+Content-Type: application/json
+
+{ "titulo": "La vorágine (edición crítica)", "autor": "José Eustasio Rivera", "categoria": "Novela", "anio_publicacion": 1924 }
+
+### Libro inexistente (404)
+GET {{base}}/libros/9999999999999
+Authorization: Bearer {{tBib}}
+
+### Crear lector (201)
+POST {{base}}/lectores
+Authorization: Bearer {{tBib}}
+Content-Type: application/json
+
+{ "documento": "1100000099", "nombres": "Ana María", "apellidos": "Rojas",
+  "correo": "ana.rojas@correo.com", "telefono": "3001234567" }
+
+### Registrar préstamo (201) — toma el primer ejemplar disponible
+POST {{base}}/prestamos
+Authorization: Bearer {{tBib}}
+Content-Type: application/json
+
+{ "documento": "1100000099", "isbn": "9789580000017" }
+
+### Préstamo a un lector en mora (422, regla del Hito 4)
+POST {{base}}/prestamos
+Authorization: Bearer {{tBib}}
+Content-Type: application/json
+
+{ "documento": "1000000004", "isbn": "9789580000017" }
+
+### Préstamos abiertos (200)
+GET {{base}}/prestamos?abiertos=true
+Authorization: Bearer {{tBib}}
+
+### Registrar devolución del ejemplar 1 (200)
+POST {{base}}/prestamos/9789580000017/1/devolucion
+Authorization: Bearer {{tBib}}
+
+### Devolver un ejemplar que no está prestado (404)
+POST {{base}}/prestamos/9789580000017/1/devolucion
+Authorization: Bearer {{tBib}}
+
+### Dar de baja el libro (204)
+DELETE {{base}}/libros/9789580000017
+Authorization: Bearer {{tBib}}
+
+### Bibliotecario intenta ver reportes (403)
+GET {{base}}/reportes/top-libros
+Authorization: Bearer {{tBib}}
+
+############ AUDITOR ############
+
+### Los cuatro reportes (200)
+GET {{base}}/reportes/top-libros
+Authorization: Bearer {{tAud}}
+
+###
+GET {{base}}/reportes/lectores-que-mas-leen
+Authorization: Bearer {{tAud}}
+
+###
+GET {{base}}/reportes/morosos
+Authorization: Bearer {{tAud}}
+
+###
+GET {{base}}/reportes/avisos-mora
+Authorization: Bearer {{tAud}}
+
+### Auditor intenta crear un libro (403)
+POST {{base}}/libros
+Authorization: Bearer {{tAud}}
+Content-Type: application/json
+
+{ "isbn": "9789580000024", "titulo": "X", "autor": "Y", "categoria": "Z" }
+
+############ ADMINISTRADOR ############
+
+### Listar cuentas, sin hash (200)
+GET {{base}}/cuentas
+Authorization: Bearer {{tAdmin}}
+
+### Crear cuenta de bibliotecario (201)
+POST {{base}}/cuentas
+Authorization: Bearer {{tAdmin}}
+Content-Type: application/json
+
+{ "usuario": "marta", "contrasena": "clave-segura-1", "documento": "9100000001",
+  "nombres": "Marta", "apellidos": "Gómez", "correo": "marta.gomez@biblioteca.edu.co" }
+
+### Mismo usuario otra vez (409)
+POST {{base}}/cuentas
+Authorization: Bearer {{tAdmin}}
+Content-Type: application/json
+
+{ "usuario": "marta", "contrasena": "clave-segura-1", "documento": "9100000002",
+  "nombres": "Otra", "apellidos": "Persona", "correo": "otra@biblioteca.edu.co" }
+
+### Desactivar una cuenta de bibliotecario (200) — cambiar el id por el de la respuesta anterior
+PATCH {{base}}/cuentas/6
+Authorization: Bearer {{tAdmin}}
+Content-Type: application/json
+
+{ "activa": false }
+
+### Administrador intenta operar préstamos (403)
+GET {{base}}/prestamos
+Authorization: Bearer {{tAdmin}}

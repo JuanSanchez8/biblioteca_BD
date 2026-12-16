@@ -1,0 +1,38 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #f4f5f7; color: #1f2933; }
+header { display: flex; justify-content: space-between; align-items: center; padding: 0.8rem 1.5rem; background: #1f3a5f; color: #fff; }
+header h1 { margin: 0; font-size: 1.3rem; }
+#usuario-actual { display: flex; gap: 0.8rem; align-items: center; }
+main { max-width: 1150px; margin: 1.5rem auto; padding: 0 1rem; }
+.tarjeta { background: #fff; border-radius: 8px; padding: 1.2rem 1.4rem; box-shadow: 0 1px 3px rgba(0,0,0,.08); margin-bottom: 1.2rem; }
+.login { max-width: 380px; margin: 3rem auto; }
+h2 { margin-top: 0; font-size: 1.15rem; }
+h3 { margin: 0 0 0.8rem; font-size: 1rem; }
+form { display: flex; flex-wrap: wrap; gap: 0.6rem 1rem; align-items: flex-end; }
+.login form { flex-direction: column; align-items: stretch; }
+label { display: flex; flex-direction: column; font-size: 0.82rem; color: #52606d; gap: 0.2rem; }
+input, select { padding: 0.45rem 0.55rem; border: 1px solid #cbd2d9; border-radius: 5px; font-size: 0.92rem; min-width: 150px; }
+button { padding: 0.5rem 0.9rem; border: 0; border-radius: 5px; background: #2f6fbf; color: #fff; font-size: 0.9rem; cursor: pointer; }
+button:hover { background: #255a9c; }
+button.secundario { background: #e4e7eb; color: #1f2933; }
+button.peligro { background: #c0392b; }
+button.peligro:hover { background: #962d22; }
+button.pequeno { padding: 0.25rem 0.55rem; font-size: 0.8rem; }
+nav { display: flex; gap: 0.4rem; margin-bottom: 1rem; flex-wrap: wrap; }
+nav button { background: #e4e7eb; color: #1f2933; }
+nav button.activa { background: #1f3a5f; color: #fff; }
+table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+th, td { text-align: left; padding: 0.45rem 0.5rem; border-bottom: 1px solid #e4e7eb; vertical-align: top; }
+th { background: #f0f2f5; font-weight: 600; }
+td.acciones { white-space: nowrap; display: flex; gap: 0.3rem; }
+.vacio { color: #7b8794; font-style: italic; }
+.ayuda { font-size: 0.8rem; color: #7b8794; }
+.etiqueta { display: inline-block; padding: 0.1rem 0.45rem; border-radius: 10px; font-size: 0.75rem; }
+.si { background: #fde2e1; color: #a61b1b; }
+.no { background: #e3f6e8; color: #1e6b37; }
+.inactivo { background: #eceff1; color: #616e7c; }
+#mensaje { padding: 0.7rem 1rem; border-radius: 6px; margin-bottom: 1rem; }
+#mensaje.error { background: #fde2e1; color: #8a1c1c; }
+#mensaje.exito { background: #e3f6e8; color: #1e6b37; }
+.dos-columnas { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; }
+@media (max-width: 800px) { .dos-columnas { grid-template-columns: 1fr; } }
